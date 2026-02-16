@@ -69,6 +69,10 @@ export class Orchestrator {
     this.publishers.set('quora', new QuoraPublisher(p.quora));
   }
 
+  async ensureReady(): Promise<void> {
+    await this.tracker.ensureReady();
+  }
+
   /**
    * Prepare a blog post from R2 for syndication.
    * Fetches content, extracts metadata, injects backlinks.

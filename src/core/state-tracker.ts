@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import initSqlJs from 'sql.js';
+import fs from 'fs';
 import path from 'path';
 
 export interface SyndicationRecord {
@@ -12,16 +13,27 @@ export interface SyndicationRecord {
 }
 
 export class StateTracker {
-  private db: Database.Database;
+  private db!: any;
+  private dbPath: string;
+  private ready: Promise<void>;
 
   constructor(dbPath?: string) {
-    const resolvedPath = dbPath || path.join(process.cwd(), 'syndication.db');
-    this.db = new Database(resolvedPath);
-    this.init();
+    this.dbPath = dbPath || path.join(process.cwd(), 'syndication.db');
+    this.ready = this.init();
   }
 
-  private init(): void {
-    this.db.exec(`
+  private async init(): Promise<void> {
+    const SQL = await initSqlJs();
+
+    // Load existing DB file if it exists
+    if (fs.existsSync(this.dbPath)) {
+      const buffer = fs.readFileSync(this.dbPath);
+      this.db = new SQL.Database(buffer);
+    } else {
+      this.db = new SQL.Database();
+    }
+
+    this.db.run(`
       CREATE TABLE IF NOT EXISTS syndications (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         post_key TEXT NOT NULL,
@@ -34,13 +46,20 @@ export class StateTracker {
         UNIQUE(post_key, platform)
       )
     `);
+    this.save();
   }
 
-  /**
-   * Record a successful syndication.
-   */
+  private save(): void {
+    const data = this.db.export();
+    fs.writeFileSync(this.dbPath, Buffer.from(data));
+  }
+
+  async ensureReady(): Promise<void> {
+    await this.ready;
+  }
+
   recordSuccess(postKey: string, platform: string, publishedUrl: string): void {
-    const stmt = this.db.prepare(`
+    this.db.run(`
       INSERT INTO syndications (post_key, platform, published_url, published_at, status)
       VALUES (?, ?, ?, datetime('now'), 'published')
       ON CONFLICT(post_key, platform) DO UPDATE SET
@@ -48,76 +67,82 @@ export class StateTracker {
         published_at = datetime('now'),
         status = 'published',
         error = ''
-    `);
-    stmt.run(postKey, platform, publishedUrl);
+    `, [postKey, platform, publishedUrl]);
+    this.save();
   }
 
-  /**
-   * Record a failed syndication attempt.
-   */
   recordFailure(postKey: string, platform: string, error: string): void {
-    const stmt = this.db.prepare(`
+    this.db.run(`
       INSERT INTO syndications (post_key, platform, status, error, published_at)
       VALUES (?, ?, 'failed', ?, datetime('now'))
       ON CONFLICT(post_key, platform) DO UPDATE SET
         status = 'failed',
         error = excluded.error,
         published_at = datetime('now')
-    `);
-    stmt.run(postKey, platform, error);
+    `, [postKey, platform, error]);
+    this.save();
   }
 
-  /**
-   * Check if a post has been syndicated to a given platform.
-   */
   isPublished(postKey: string, platform: string): boolean {
-    const row = this.db.prepare(
-      `SELECT status FROM syndications WHERE post_key = ? AND platform = ?`
-    ).get(postKey, platform) as { status: string } | undefined;
-    return row?.status === 'published';
+    const result = this.db.exec(
+      `SELECT status FROM syndications WHERE post_key = ? AND platform = ?`,
+      [postKey, platform]
+    );
+    if (result.length === 0 || result[0].values.length === 0) return false;
+    return result[0].values[0][0] === 'published';
   }
 
-  /**
-   * Get all syndication records for a post.
-   */
   getPostStatus(postKey: string): SyndicationRecord[] {
-    return this.db.prepare(
-      `SELECT * FROM syndications WHERE post_key = ? ORDER BY platform`
-    ).all(postKey) as SyndicationRecord[];
+    const result = this.db.exec(
+      `SELECT * FROM syndications WHERE post_key = ? ORDER BY platform`,
+      [postKey]
+    );
+    if (result.length === 0) return [];
+    return result[0].values.map((row: any[]) => ({
+      id: row[0] as number,
+      postKey: row[1] as string,
+      platform: row[2] as string,
+      publishedUrl: row[3] as string,
+      publishedAt: row[4] as string,
+      status: row[5] as 'published' | 'failed' | 'pending',
+      error: row[6] as string,
+    }));
   }
 
-  /**
-   * Get all posts that haven't been syndicated to a specific platform.
-   */
   getUnsyndicated(platform: string, allKeys: string[]): string[] {
+    const result = this.db.exec(
+      `SELECT post_key FROM syndications WHERE platform = ? AND status = 'published'`,
+      [platform]
+    );
     const published = new Set(
-      (this.db.prepare(
-        `SELECT post_key FROM syndications WHERE platform = ? AND status = 'published'`
-      ).all(platform) as { post_key: string }[]).map((r) => r.post_key)
+      result.length > 0 ? result[0].values.map((r: any[]) => r[0] as string) : []
     );
     return allKeys.filter((key) => !published.has(key));
   }
 
-  /**
-   * Get summary counts per platform.
-   */
   getSummary(): Record<string, { published: number; failed: number }> {
-    const rows = this.db.prepare(`
+    const result = this.db.exec(`
       SELECT platform, status, COUNT(*) as count
       FROM syndications
       GROUP BY platform, status
-    `).all() as { platform: string; status: string; count: number }[];
+    `);
 
     const summary: Record<string, { published: number; failed: number }> = {};
-    for (const row of rows) {
-      if (!summary[row.platform]) summary[row.platform] = { published: 0, failed: 0 };
-      if (row.status === 'published') summary[row.platform].published = row.count;
-      if (row.status === 'failed') summary[row.platform].failed = row.count;
+    if (result.length === 0) return summary;
+
+    for (const row of result[0].values) {
+      const platform = row[0] as string;
+      const status = row[1] as string;
+      const count = row[2] as number;
+      if (!summary[platform]) summary[platform] = { published: 0, failed: 0 };
+      if (status === 'published') summary[platform].published = count;
+      if (status === 'failed') summary[platform].failed = count;
     }
     return summary;
   }
 
   close(): void {
+    this.save();
     this.db.close();
   }
 }

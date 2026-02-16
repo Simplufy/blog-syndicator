@@ -39,6 +39,7 @@ program
   .action(async (r2Key: string, opts) => {
     const config = loadConfig();
     const orchestrator = new Orchestrator(config);
+    await orchestrator.ensureReady();
     const platforms = parsePlatforms(opts.platforms);
 
     console.log(`Publishing: ${r2Key}`);
@@ -77,6 +78,7 @@ program
   .action(async (opts) => {
     const config = loadConfig();
     const orchestrator = new Orchestrator(config);
+    await orchestrator.ensureReady();
     const platforms = parsePlatforms(opts.platforms);
 
     console.log(`Bulk syndication starting...`);
@@ -109,6 +111,7 @@ program
   .action(async (r2Key?: string) => {
     const config = loadConfig();
     const orchestrator = new Orchestrator(config);
+    await orchestrator.ensureReady();
 
     try {
       if (r2Key) {
@@ -150,6 +153,7 @@ program
   .action(async (opts) => {
     const config = loadConfig();
     const orchestrator = new Orchestrator(config);
+    await orchestrator.ensureReady();
 
     try {
       const posts = await orchestrator.listPosts();
@@ -178,6 +182,7 @@ program
   .action(async (opts) => {
     const config = loadConfig();
     const orchestrator = new Orchestrator(config);
+    await orchestrator.ensureReady();
     const platforms = parsePlatforms(opts.platforms);
 
     console.log('Validating platform credentials...\n');
