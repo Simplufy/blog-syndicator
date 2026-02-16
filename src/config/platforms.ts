@@ -16,7 +16,7 @@ export interface Config {
   };
   platforms: {
     telegraph: PlatformConfig;
-    medium: PlatformConfig & { token: string };
+    medium: PlatformConfig & { sid: string; uid: string };
     blogger: PlatformConfig & {
       clientId: string;
       clientSecret: string;
@@ -25,10 +25,8 @@ export interface Config {
     };
     livejournal: PlatformConfig & { username: string; password: string };
     linkedin: PlatformConfig & {
-      clientId: string;
-      clientSecret: string;
-      accessToken: string;
-      personUrn: string;
+      cookie: string;
+      csrfToken: string;
     };
     steemit: PlatformConfig & { username: string; postingKey: string };
     issuu: PlatformConfig & { apiToken: string };
@@ -62,8 +60,9 @@ export function loadConfig(): Config {
     platforms: {
       telegraph: { enabled: true },
       medium: {
-        enabled: !!env('MEDIUM_TOKEN'),
-        token: env('MEDIUM_TOKEN'),
+        enabled: !!env('MEDIUM_SID'),
+        sid: env('MEDIUM_SID'),
+        uid: env('MEDIUM_UID'),
       },
       blogger: {
         enabled: !!env('BLOGGER_BLOG_ID'),
@@ -78,11 +77,9 @@ export function loadConfig(): Config {
         password: env('LIVEJOURNAL_PASSWORD'),
       },
       linkedin: {
-        enabled: !!env('LINKEDIN_ACCESS_TOKEN'),
-        clientId: env('LINKEDIN_CLIENT_ID'),
-        clientSecret: env('LINKEDIN_CLIENT_SECRET'),
-        accessToken: env('LINKEDIN_ACCESS_TOKEN'),
-        personUrn: env('LINKEDIN_PERSON_URN'),
+        enabled: !!env('LINKEDIN_COOKIE'),
+        cookie: env('LINKEDIN_COOKIE'),
+        csrfToken: env('LINKEDIN_CSRF_TOKEN'),
       },
       steemit: {
         enabled: !!env('STEEMIT_POSTING_KEY'),
