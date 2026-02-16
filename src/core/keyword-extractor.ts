@@ -1,18 +1,16 @@
 /**
- * Extracts the target keyword from a blog post's R2 key or URL path.
+ * Extracts the target keyword from a blog post's R2 key.
  *
- * Given a path like "blog/porsche/911-gt3-rs/index.html" or "/blog/porsche/911-gt3-rs/",
- * extracts: "Porsche 911 GT3 RS"
+ * R2 keys are flat slugs: "1950-buick-for-sale/index.html"
+ * The slug IS the keyword: "1950 Buick For Sale"
  *
- * The URL path segments after /blog/ form the keyword:
- *   brand + model → title-cased, hyphens become spaces.
+ * The canonical URL maps to: https://automonitor.io/blog/1950-buick-for-sale/
  */
 
 export interface ExtractedKeyword {
   keyword: string;
   canonicalUrl: string;
-  brand: string;
-  model: string;
+  slug: string;
 }
 
 export function extractKeyword(
@@ -20,35 +18,28 @@ export function extractKeyword(
   publicBaseUrl = 'https://automonitor.io'
 ): ExtractedKeyword {
   // Normalize: strip leading slash, trailing index.html, trailing slashes
-  let path = r2Key
+  let slug = r2Key
     .replace(/^\/+/, '')
     .replace(/index\.html?$/i, '')
     .replace(/\/+$/, '');
 
   // Remove "blog/" prefix if present
-  path = path.replace(/^blog\/?/i, '');
+  slug = slug.replace(/^blog\/?/i, '');
 
-  // Split remaining segments: e.g. "porsche/911-gt3-rs" → ["porsche", "911-gt3-rs"]
-  const segments = path.split('/').filter(Boolean);
+  // If there are nested segments, join them (shouldn't happen with flat keys)
+  slug = slug.split('/').filter(Boolean).join('-');
 
-  if (segments.length === 0) {
-    return {
-      keyword: '',
-      canonicalUrl: publicBaseUrl,
-      brand: '',
-      model: '',
-    };
+  if (!slug) {
+    return { keyword: '', canonicalUrl: publicBaseUrl, slug: '' };
   }
 
-  const brand = titleCase(segments[0]);
-  const model = segments.length > 1 ? titleCase(segments.slice(1).join(' ')) : '';
-  const keyword = model ? `${brand} ${model}` : brand;
+  // Convert slug to keyword: hyphens → spaces, title case
+  const keyword = titleCase(slug);
 
   // Build canonical URL
-  const pathSegments = segments.map((s) => s.toLowerCase()).join('/');
-  const canonicalUrl = `${publicBaseUrl}/blog/${pathSegments}/`;
+  const canonicalUrl = `${publicBaseUrl}/blog/${slug.toLowerCase()}/`;
 
-  return { keyword, canonicalUrl, brand, model };
+  return { keyword, canonicalUrl, slug };
 }
 
 function titleCase(str: string): string {

@@ -41,7 +41,7 @@ export class R2Client {
   /**
    * List blog post keys from R2, with optional prefix filter and pagination.
    */
-  async listPosts(prefix = 'blog/', maxKeys = 1000, continuationToken?: string): Promise<R2ListResult> {
+  async listPosts(prefix = '', maxKeys = 1000, continuationToken?: string): Promise<R2ListResult> {
     const command = new ListObjectsV2Command({
       Bucket: this.bucketName,
       Prefix: prefix,
@@ -68,7 +68,7 @@ export class R2Client {
   /**
    * List ALL blog posts (handles pagination automatically).
    */
-  async listAllPosts(prefix = 'blog/'): Promise<R2ListResult['posts']> {
+  async listAllPosts(prefix = ''): Promise<R2ListResult['posts']> {
     const allPosts: R2ListResult['posts'] = [];
     let nextToken: string | undefined;
 
